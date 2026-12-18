@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>70.3 Race-Time Predictor</title>
+<style>
+  :root { --navy:#0f3d5c; --teal:#1f8a70; --red:#d1495b; --gold:#ffd166; --ink:#1f2a33; --paper:#f4f1ea; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Trebuchet MS", Arial, sans-serif; background: var(--paper); color: var(--ink); }
+  header { background: var(--navy); color:#fff; padding: 28px 20px; text-align:center; }
+  header h1 { margin:0; color: var(--gold); }
+  header p { margin:6px 0 0; color:#dbe8f1; }
+  nav { background: var(--ink); text-align:center; padding:10px; }
+  nav a { color:#fff; margin:0 12px; text-decoration:none; font-weight:bold; }
+  nav a:hover { color: var(--gold); }
+  .wrap { max-width: 1000px; margin: 24px auto; padding: 0 16px; display:grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .panel { background:#fff; border-radius:12px; padding:20px 22px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+  .panel h2 { margin-top:0; color: var(--navy); font-size:1.25em; }
+  .leg { border-left: 6px solid; padding: 8px 12px; margin-bottom: 14px; border-radius: 6px; background:#fafafa; }
+  .leg.swim { border-color:#1b6fa1; } .leg.bike { border-color: var(--teal); } .leg.run { border-color: var(--red); } .leg.trans { border-color:#888; }
+  .leg label { font-weight:bold; display:block; margin-bottom:4px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  input[type=number] { width: 70px; padding:6px; font-size:1em; border:1px solid #bbb; border-radius:6px; }
+  input[type=range] { width:100%; }
+  .hint { color:#667; font-size:.85em; margin-top:4px; }
+  select { padding:6px; font-size:1em; border-radius:6px; }
+  .total { font-size: 3em; font-weight: bold; color: var(--navy); text-align:center; margin: 6px 0; font-variant-numeric: tabular-nums; }
+  .goal { text-align:center; font-weight:bold; padding:8px; border-radius:8px; }
+  .goal.ok { background:#e3f6ef; color:#126b55; } .goal.no { background:#fde7ea; color:#9a1f31; }
+  .bar { display:flex; height: 34px; border-radius: 8px; overflow:hidden; margin: 16px 0 6px; }
+  .bar div { display:flex; align-items:center; justify-content:center; color:#fff; font-size:.8em; font-weight:bold; white-space:nowrap; overflow:hidden; }
+  table { width:100%; border-collapse: collapse; margin-top: 10px; font-size:.95em; }
+  th, td { padding: 7px 6px; border-bottom: 1px solid #e3e3e3; text-align:left; }
+  th { color: var(--navy); }
+  .tips li { margin-bottom: 6px; }
+  button { background: var(--red); color:#fff; border:0; padding:9px 14px; border-radius:6px; font-weight:bold; cursor:pointer; }
+  button:hover { background:#a8323f; }
+  .presets { display:flex; gap:8px; flex-wrap:wrap; margin-bottom: 12px; }
+  .presets button { background: var(--navy); }
+  .presets button:hover { background:#0a2b41; }
+  footer { text-align:center; color:#667; font-size:.85em; padding: 20px; }
+  @media (max-width: 760px) { .wrap { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>70.3 Race-Time Predictor</h1>
+  <p>Enter your paces, get your finish time and a race-day pacing plan</p>
+</header>
+<nav>
+  <a href="scratch.html">&larr; Back to my training page</a>
+  <a href="index.html">Home</a>
+</nav>
+
+<div class="wrap">
+
+  <div class="panel">
+    <h2>1. Your paces</h2>
+    <div class="presets">
+      <button type="button" data-preset="first">First-timer</button>
+      <button type="button" data-preset="mid">Mid-pack</button>
+      <button type="button" data-preset="fast">Fast age-grouper</button>
+    </div>
+
+    <div class="leg swim">
+      <label>Swim pace (1.2 mi / 1,931 m)</label>
+      <div class="row"><input type="number" id="swimMin" min="1" max="5" value="2"> min <input type="number" id="swimSec" min="0" max="59" value="10"> sec per 100 m</div>
+      <div class="hint">Use your pool pace. Wetsuit and open water roughly cancel out.</div>
+    </div>
+
+    <div class="leg bike">
+      <label>Bike speed (56 mi): <span id="bikeOut">18.0</span> mph</label>
+      <input type="range" id="bike" min="12" max="26" step="0.1" value="18">
+    </div>
+
+    <div class="leg run">
+      <label>Open run pace (13.1 mi)</label>
+      <div class="row"><input type="number" id="runMin" min="5" max="15" value="9"> min <input type="number" id="runSec" min="0" max="59" value="0"> sec per mile</div>
+      <div class="hint">Your normal half-marathon pace when fresh. Fatigue is added below.</div>
+    </div>
+
+    <div class="leg trans">
+      <label>Race conditions</label>
+      <div class="row">
+        <select id="course">
+          <option value="1.00">Flat and cool</option>
+          <option value="1.04" selected>Rolling hills / warm (like Utah)</option>
+          <option value="1.08">Hilly and hot</option>
+        </select>
+      </div>
+      <div class="row" style="margin-top:8px">T1 + T2 transitions: <input type="number" id="trans" min="2" max="20" value="8"> min</div>
+      <div class="row" style="margin-top:8px">Goal time: <input type="number" id="goalH" min="3" max="9" value="6"> h <input type="number" id="goalM" min="0" max="59" value="0"> m</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>2. Your prediction</h2>
+    <div class="total" id="total">--:--:--</div>
+    <div class="goal" id="goalMsg"></div>
+    <div class="bar" id="bar"></div>
+    <table>
+      <thead><tr><th>Leg</th><th>Time</th><th>Race-day target</th></tr></thead>
+      <tbody id="splits"></tbody>
+    </table>
+    <h2 style="margin-top:20px">3. Pacing tips</h2>
+    <ul class="tips" id="tips"></ul>
+    <button type="button" id="copy">Copy my plan</button> <span id="copied" class="hint"></span>
+  </div>
+
+</div>
+
+<footer>Built by Harrison Regalado with help from AI &middot; IS 201 web app &middot; Estimates only</footer>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const SWIM_M = 1931, BIKE_MI = 56, RUN_MI = 13.1;
+  const RUN_FATIGUE = 1.07; // running after a 56-mile ride is ~7% slower than a fresh half marathon
+
+  const presets = {
+    first: { swimMin:2, swimSec:40, bike:15.5, runMin:11, runSec:0, trans:12 },
+    mid:   { swimMin:2, swimSec:10, bike:18,   runMin:9,  runSec:0, trans:8 },
+    fast:  { swimMin:1, swimSec:40, bike:21.5, runMin:7,  runSec:15, trans:5 }
+  };
+
+  function fmt(sec) {
+    sec = Math.round(sec);
+    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    return (h ? h + ':' + String(m).padStart(2,'0') : m) + ':' + String(s).padStart(2,'0');
+  }
+  function pace(sec) { return Math.floor(sec/60) + ':' + String(Math.round(sec%60)).padStart(2,'0'); }
+  function num(id) { return parseFloat($(id).value) || 0; }
+
+  function calc() {
+    const course = parseFloat($('course').value);
+    const swimPer100 = num('swimMin')*60 + num('swimSec');
+    const mph = num('bike');
+    const runPerMi = (num('runMin')*60 + num('runSec')) * RUN_FATIGUE * course;
+    $('bikeOut').textContent = mph.toFixed(1);
+
+    const swim = swimPer100 * SWIM_M / 100;
+    const bike = BIKE_MI / (mph / course) * 3600;
+    const run = runPerMi * RUN_MI;
+    const trans = num('trans') * 60;
+    const total = swim + bike + run + trans;
+    const goal = num('goalH')*3600 + num('goalM')*60;
+
+    $('total').textContent = fmt(total);
+    const diff = goal - total;
+    const g = $('goalMsg');
+    if (diff >= 0) { g.className = 'goal ok'; g.textContent = 'On track: ' + fmt(diff) + ' under your ' + fmt(goal) + ' goal'; }
+    else { g.className = 'goal no'; g.textContent = fmt(-diff) + ' over your ' + fmt(goal) + ' goal'; }
+
+    const legs = [
+      ['Swim', swim, '#1b6fa1', pace(swimPer100) + ' /100 m'],
+      ['T1+T2', trans, '#888', 'Practice your transitions'],
+      ['Bike', bike, '#1f8a70', (mph/course).toFixed(1) + ' mph avg'],
+      ['Run', run, '#d1495b', pace(runPerMi) + ' /mi']
+    ];
+    $('bar').innerHTML = legs.map(l => `<div style="width:${l[1]/total*100}%;background:${l[2]}">${l[1]/total > .08 ? l[0] : ''}</div>`).join('');
+    $('splits').innerHTML = legs.map(l => `<tr><td>${l[0]}</td><td>${fmt(l[1])}</td><td>${l[3]}</td></tr>`).join('');
+
+    // the run pace needed to hit the goal, if the swim and bike go as planned
+    const runNeeded = (goal - swim - bike - trans) / RUN_MI;
+    const tips = [];
+    tips.push('First 10 miles of the bike: hold back to about ' + (mph/course*0.95).toFixed(1) + ' mph and let your heart rate settle after the swim.');
+    tips.push('Start the run at ' + pace(runPerMi + 15) + '/mi for the first two miles, then settle into ' + pace(runPerMi) + '/mi.');
+    if (runNeeded > 0 && diff < 0) tips.push('To hit your goal with this swim and bike, you would need to run ' + pace(runNeeded) + '/mi. Try raising your bike speed instead.');
+    if (runNeeded > 0 && diff >= 0) tips.push('You have room to spare: even a ' + pace(runNeeded) + '/mi run still beats your goal.');
+    tips.push('Fuel on the bike: aim for 60-90 g of carbs per hour, about ' + Math.round(bike/3600*75) + ' g total.');
+    $('tips').innerHTML = tips.map(t => '<li>' + t + '</li>').join('');
+    window._plan = 'My 70.3 plan: ' + fmt(total) + ' total\n' + legs.map(l => l[0] + ': ' + fmt(l[1]) + ' (' + l[3] + ')').join('\n');
+  }
+
+  document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
+    const p = presets[b.dataset.preset];
+    Object.keys(p).forEach(k => $(k).value = p[k]);
+    calc();
+  }));
+  document.querySelectorAll('input, select').forEach(el => el.addEventListener('input', calc));
+  $('copy').addEventListener('click', () => {
+    navigator.clipboard.writeText(window._plan).then(() => $('copied').textContent = 'Copied!', () => $('copied').textContent = 'Copy failed');
+  });
+  calc();
+</script>
+</body>
+</html>
